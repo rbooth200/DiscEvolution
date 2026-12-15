@@ -616,7 +616,10 @@ class DustGrowthTriMom(DustyDisc):
         f_ice     : Ice fraction, default=1
         thresh    : Threshold ice fraction for switchng between icy/non icy
                     fragmentation velocity, default=0.1
-        f_grow    : Growth time-scale factor, default=1.2755 (calibrated)
+        f_grow_col: Growth time-scale factor, default=0.9019 (calibrated), for
+                    the column mean of the large population's growth rate
+                    (_free_growth_time). P24's f_grow, for the mid-plane
+                    density, is sqrt(2) times this.
         a0        : Initial maximum particle size (default = 1e-4, 1 micron)
         amin      : Minimum particle size (default = 1e-5, 0.1 micron)
         feedback  : Whether to include feedback from dust on gas
@@ -631,7 +634,7 @@ class DustGrowthTriMom(DustyDisc):
                     The defaults of the growth parameters are calibrated
                     against coag_toolkit (scripts/trimom/production/
                     calibration/data/calibration_final.json, notes.md there):
-                    TriPoD's f_grow 1, f_dv 0.4, q_sweep -3, q_turb2 -3.75,
+                    TriPoD's f_grow_col 1/sqrt(2), f_dv 0.4, q_sweep -3, q_turb2 -3.75,
                     frag_width 5 and f_coll 1 reproduce TriPoD.
         q_sweep, q_turb1, q_turb2, q_drift_frag :
                     Size distribution exponents in the different regimes:
@@ -692,7 +695,7 @@ class DustGrowthTriMom(DustyDisc):
     """
     def __init__(self, grid, star, eos, eps, Sigma=None,
                  rho_s=1., Sc=1., uf_0=100., uf_ice=1e3, f_ice=1, thresh=0.1,
-                 f_grow=1.2755, a0=1e-4, amin=1e-5, f_drift=None, f_frag=None,
+                 f_grow_col=0.9019, a0=1e-4, amin=1e-5, f_drift=None, f_frag=None,
                  feedback=True, start_small=True, distribution_slope=3.5,
                  f_dv=0.4892, s_frag=3.,
                  q_sweep=-2.55, q_turb1=-3.5, q_turb2=-3.5993, q_drift_frag=-3.75,
@@ -712,7 +715,7 @@ class DustGrowthTriMom(DustyDisc):
         self._ice_threshold = thresh
         self._uf = self._frag_velocity(np.broadcast_to(f_ice, (self.Ncells,)))
 
-        self._fgrow = f_grow
+        self._fgrow = f_grow_col
         self._f_dv = f_dv
         self._f_coll = f_coll
         self._s_frag = s_frag
@@ -769,9 +772,9 @@ class DustGrowthTriMom(DustyDisc):
         self._mass_ice_ratio = None
 
         self._head = (', uf_0: {}cm s^-1, uf_ice: {}cm s^-1, thresh: {}'
-                      ', f_grow: {}, a0: {}cm, amin: {}cm, f_dv: {}'
+                      ', f_grow_col: {}, a0: {}cm, amin: {}cm, f_dv: {}'
                       ', s_frag: {}, frag_slope: {}, frag_size: {}cm'.format(
-                          uf_0, uf_ice, thresh, f_grow, a0, amin,
+                          uf_0, uf_ice, thresh, f_grow_col, a0, amin,
                           f_dv, s_frag, frag_slope, frag_size))
 
         self.update(0)
@@ -1301,9 +1304,12 @@ class DustGrowthTriMom(DustyDisc):
 
     def _free_growth_time(self, amax, H1, dv_max):
         """Free growth time-scale of amax (eq. 29, integrated at fixed t_grow),
-        with H1 the scale height of the large population"""
+        with H1 the scale height of the large population. The density is the
+        column mean over the population, int rho_1^2 dz / Sigma_1 =
+        Sigma_1 / (2 sqrt(pi) H1), as in the collision rates C1 and C2; P24
+        use the mid-plane density, sqrt(2) larger."""
         Sigma1 = self.Sigma*self._eps[1]
-        adot_free = Sigma1*dv_max / (np.sqrt(2*np.pi)*H1*self._rho_s)
+        adot_free = Sigma1*dv_max / (2*np.sqrt(np.pi)*H1*self._rho_s)
         return self._fgrow*amax / np.maximum(adot_free, 1e-300)
 
     # Largest turbulent index of dv_max just above St* = Re^-1/2
